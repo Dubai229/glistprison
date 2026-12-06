@@ -24,7 +24,7 @@ namespace GlistPrison.Editor
             SaveInteractiveSceneChanges();
             PlayerSettings.companyName = "Glist Prison Team";
             PlayerSettings.productName = "Glist Prison";
-            PlayerSettings.bundleVersion = "0.1.0";
+            PlayerSettings.bundleVersion = File.Exists(FirstPersonPrototypeBuilder.ScenePath) ? "0.2.0" : "0.1.0";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.glistprison.game");
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.runInBackground = true;
@@ -61,9 +61,17 @@ namespace GlistPrison.Editor
                 EditorSceneManager.SaveScene(scene, BootstrapScene);
             }
 
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(BootstrapScene, true) };
+            SetBuildScenes();
             AssetDatabase.SaveAssets();
             Validate();
+        }
+
+        public static void SetBuildScenes()
+        {
+            EditorBuildSettings.scenes = File.Exists(FirstPersonPrototypeBuilder.ScenePath)
+                ? new[] { new EditorBuildSettingsScene(FirstPersonPrototypeBuilder.ScenePath, true),
+                    new EditorBuildSettingsScene(BootstrapScene, true) }
+                : new[] { new EditorBuildSettingsScene(BootstrapScene, true) };
         }
 
         [MenuItem("Glist Prison/Validate Project")]
@@ -81,6 +89,7 @@ namespace GlistPrison.Editor
             if (!manager.NetworkConfig.ConnectionApproval || manager.GetComponent<UnityTransport>() == null)
                 throw new BuildFailedException("Network session is not configured.");
             Debug.Log("GLIST_PROJECT_VALIDATION_OK: URP, bootstrap scene, transport and connection approval.");
+            if (File.Exists(FirstPersonPrototypeBuilder.ScenePath)) FirstPersonPrototypeBuilder.Validate();
         }
 
         private static void SaveInteractiveSceneChanges()

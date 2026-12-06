@@ -12,3 +12,5 @@
 *.prefab text eol=lf whitespace=-blank-at-eol
 *.meta text eol=lf whitespace=-blank-at-eol
 *.asset text=auto eol=lf whitespace=-blank-at-eol
+*.mat text eol=lf whitespace=-blank-at-eol
+*.shader text eol=lf

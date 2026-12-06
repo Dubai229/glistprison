@@ -62,7 +62,10 @@ namespace GlistPrison.Networking
                 admittedClients.Add(request.ClientNetworkId);
 
             response.Approved = approved;
-            response.CreatePlayerObject = false; // Player prefab will be introduced with gameplay.
+            response.CreatePlayerObject = approved && manager.NetworkConfig.PlayerPrefab != null;
+            response.Position = new Vector3(((int)(request.ClientNetworkId % 5) % 3 - 1) * 1.6f,
+                0.1f, -5 + ((int)(request.ClientNetworkId % 5) / 3) * 2);
+            response.Rotation = Quaternion.identity;
             response.Pending = false;
             response.Reason = approved ? string.Empty : "Session is full (5 players maximum).";
         }
@@ -93,7 +96,7 @@ namespace GlistPrison.Networking
 
         private void OnGUI()
         {
-            if (!Debug.isDebugBuild)
+            if (!Debug.isDebugBuild || Cursor.lockState == CursorLockMode.Locked)
                 return;
 
             GUILayout.BeginArea(new Rect(20, 20, 360, 240), "Glist Prison — Development Session", GUI.skin.window);

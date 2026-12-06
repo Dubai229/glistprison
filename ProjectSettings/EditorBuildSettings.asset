@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Project/Scenes/PrisonPrototype.unity
+    guid: 15c9bfe65ad926b4aac32faa2ce1d3ca
+  - enabled: 1
     path: Assets/_Project/Scenes/Bootstrap.unity
     guid: 9f498a9f6eb6c8740b089442987625ce
   m_configObjects:

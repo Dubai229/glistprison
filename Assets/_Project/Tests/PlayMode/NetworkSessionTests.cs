@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using GlistPrison.Networking;
+using GlistPrison.Player;
 using NUnit.Framework;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -12,6 +13,40 @@ namespace GlistPrison.Tests
     public sealed class NetworkSessionTests
     {
         private readonly List<NetworkManager> managers = new();
+
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator PrisonerOwnershipAndMovementReplicateToHost()
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Project/Prefabs/NetworkPrisoner.prefab");
+            Assert.That(prefab, Is.Not.Null);
+            var host = CreateManager("Player Test Host");
+            host.NetworkConfig.PlayerPrefab = prefab;
+            host.NetworkConfig.Prefabs.Add(new NetworkPrefab { Prefab = prefab });
+            var session = host.gameObject.AddComponent<NetworkSession>();
+            Assert.That(session.StartHost(), Is.True);
+            var client = CreateManager("Player Test Client");
+            client.NetworkConfig.PlayerPrefab = prefab;
+            client.NetworkConfig.Prefabs.Add(new NetworkPrefab { Prefab = prefab });
+            Assert.That(client.StartClient(), Is.True);
+            yield return WaitFor(() => client.IsConnectedClient && client.LocalClient?.PlayerObject != null &&
+                host.ConnectedClients.ContainsKey(client.LocalClientId));
+            yield return WaitFor(() => host.ConnectedClients[client.LocalClientId].PlayerObject != null);
+            var local = client.LocalClient.PlayerObject.GetComponent<FirstPersonController>();
+            var observed = host.ConnectedClients[client.LocalClientId].PlayerObject.GetComponent<FirstPersonController>();
+            Assert.That(local.HasControl && local.ViewCamera.enabled, Is.True);
+            Assert.That(observed.HasControl || observed.ViewCamera.enabled, Is.False,
+                "A remote avatar must never capture input or activate its camera.");
+            float initialZ = observed.transform.position.z;
+            for (int i = 0; i < 30; i++)
+            {
+                local.Move(Vector2.up, false, false, false, Time.fixedDeltaTime);
+                yield return new WaitForFixedUpdate();
+            }
+            yield return WaitFor(() => observed.transform.position.z > initialZ + 1);
+        }
+#endif
 
         [UnityTest]
         public IEnumerator HostAcceptsFourFriendsAndRejectsSixthPlayer()
