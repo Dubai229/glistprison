@@ -42,6 +42,11 @@ namespace GlistPrison.Player
             if (worldModel != null) worldModel.SetActive(!enabled);
             if (motor != null) motor.enabled = enabled;
             target = null;
+            if (enabled && Application.isPlaying && !Application.isBatchMode)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
 
         private void Update()
@@ -142,17 +147,8 @@ namespace GlistPrison.Player
 
         private void OnGUI()
         {
-            if (!hasControl) return;
-            GUI.Label(new Rect(20, Screen.height - 44, Screen.width - 40, 35),
-                "WASD — ходить   Shift — бег   Ctrl — присесть   Space — прыжок   E — действие   Tab — мышь   Esc — меню");
-            if (Cursor.lockState == CursorLockMode.Locked)
-            {
-                GUI.Label(new Rect(Screen.width / 2f - 4, Screen.height / 2f - 10, 20, 20), "+");
-                if (target != null)
-                    GUI.Box(new Rect(Screen.width / 2f - 170, Screen.height / 2f + 36, 340, 32), "[E] " + target.Prompt);
-            }
-            else
-                GUI.Box(new Rect(Screen.width / 2f - 180, Screen.height / 2f - 20, 360, 40), "Tab — начать прогулку по тюрьме");
+            if (!hasControl || Cursor.lockState != CursorLockMode.Locked) return;
+            GUI.DrawTexture(new Rect(Screen.width / 2f - 1.5f, Screen.height / 2f - 1.5f, 3, 3), Texture2D.whiteTexture);
         }
     }
 

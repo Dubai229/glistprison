@@ -42,3 +42,7 @@ sysinfo.txt
 
 # Steamworks.NET local development App ID (not part of a Steam release)
 /steam_appid.txt
+
+# Local scene backups created while preserving editor work
+/Assets/_Project/Scenes/Archive/
+/Assets/_Project/Scenes/Archive.meta

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GlistPrison.Networking;
@@ -68,10 +69,11 @@ namespace GlistPrison.Editor
 
         public static void SetBuildScenes()
         {
-            EditorBuildSettings.scenes = File.Exists(FirstPersonPrototypeBuilder.ScenePath)
-                ? new[] { new EditorBuildSettingsScene(FirstPersonPrototypeBuilder.ScenePath, true),
-                    new EditorBuildSettingsScene(BootstrapScene, true) }
-                : new[] { new EditorBuildSettingsScene(BootstrapScene, true) };
+            var scenes = new List<EditorBuildSettingsScene>();
+            if (File.Exists(PrisonLayoutBuilder.ScenePath)) scenes.Add(new EditorBuildSettingsScene(PrisonLayoutBuilder.ScenePath, true));
+            if (File.Exists(FirstPersonPrototypeBuilder.ScenePath)) scenes.Add(new EditorBuildSettingsScene(FirstPersonPrototypeBuilder.ScenePath, true));
+            scenes.Add(new EditorBuildSettingsScene(BootstrapScene, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
         }
 
         [MenuItem("Glist Prison/Validate Project")]
@@ -90,6 +92,7 @@ namespace GlistPrison.Editor
                 throw new BuildFailedException("Network session is not configured.");
             Debug.Log("GLIST_PROJECT_VALIDATION_OK: URP, bootstrap scene, transport and connection approval.");
             if (File.Exists(FirstPersonPrototypeBuilder.ScenePath)) FirstPersonPrototypeBuilder.Validate();
+            if (File.Exists(PrisonLayoutBuilder.ScenePath)) PrisonLayoutBuilder.Validate();
         }
 
         private static void SaveInteractiveSceneChanges()

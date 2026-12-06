@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace GlistPrison.Networking
 {
@@ -12,6 +13,9 @@ namespace GlistPrison.Networking
         public const ushort DefaultPort = 7777;
 
         private readonly HashSet<ulong> admittedClients = new();
+        private readonly Dictionary<ulong, int> spawnSlots = new();
+        [SerializeField] private Transform[] spawnPoints;
+        private bool menuVisible;
         private NetworkManager manager;
         private UnityTransport transport;
         private string address = "127.0.0.1";
@@ -35,6 +39,7 @@ namespace GlistPrison.Networking
                 return false;
 
             admittedClients.Clear();
+            spawnSlots.Clear();
             transport.SetConnectionData("127.0.0.1", DefaultPort, "0.0.0.0");
             bool started = manager.StartHost();
             status = started ? "Hosting" : "Could not start host";
@@ -59,13 +64,27 @@ namespace GlistPrison.Networking
             // This prevents simultaneous join requests from exceeding the session limit.
             bool approved = admittedClients.Contains(request.ClientNetworkId) || admittedClients.Count < MaxPlayers;
             if (approved)
+            {
                 admittedClients.Add(request.ClientNetworkId);
+                if (!spawnSlots.ContainsKey(request.ClientNetworkId))
+                {
+                    int slot = 0;
+                    while (spawnSlots.ContainsValue(slot)) slot++;
+                    spawnSlots.Add(request.ClientNetworkId, slot);
+                }
+            }
 
             response.Approved = approved;
             response.CreatePlayerObject = approved && manager.NetworkConfig.PlayerPrefab != null;
             response.Position = new Vector3(((int)(request.ClientNetworkId % 5) % 3 - 1) * 1.6f,
                 0.1f, -5 + ((int)(request.ClientNetworkId % 5) / 3) * 2);
             response.Rotation = Quaternion.identity;
+            if (approved && spawnPoints != null && spawnSlots.TryGetValue(request.ClientNetworkId, out int index) &&
+                index < spawnPoints.Length && spawnPoints[index] != null)
+            {
+                response.Position = spawnPoints[index].position;
+                response.Rotation = spawnPoints[index].rotation;
+            }
             response.Pending = false;
             response.Reason = approved ? string.Empty : "Session is full (5 players maximum).";
         }
@@ -79,6 +98,7 @@ namespace GlistPrison.Networking
         private void OnDisconnected(ulong clientId)
         {
             admittedClients.Remove(clientId);
+            spawnSlots.Remove(clientId);
             if (clientId == manager.LocalClientId)
                 status = string.IsNullOrEmpty(manager.DisconnectReason) ? "Disconnected" : manager.DisconnectReason;
         }
@@ -94,9 +114,23 @@ namespace GlistPrison.Networking
                 manager.ConnectionApprovalCallback = null;
         }
 
+        private void Update()
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard == null) return;
+            if (keyboard.f1Key.wasPressedThisFrame)
+            {
+                menuVisible = !menuVisible;
+                Cursor.lockState = menuVisible ? CursorLockMode.None : CursorLockMode.Locked;
+                Cursor.visible = menuVisible;
+            }
+            if (keyboard.escapeKey.wasPressedThisFrame) menuVisible = true;
+            if (keyboard.tabKey.wasPressedThisFrame) menuVisible = false;
+        }
+
         private void OnGUI()
         {
-            if (!Debug.isDebugBuild || Cursor.lockState == CursorLockMode.Locked)
+            if (!Debug.isDebugBuild || !menuVisible || Cursor.lockState == CursorLockMode.Locked)
                 return;
 
             GUILayout.BeginArea(new Rect(20, 20, 360, 240), "Glist Prison — Development Session", GUI.skin.window);
