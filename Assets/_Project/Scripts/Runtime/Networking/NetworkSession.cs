@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEngine;
+
+namespace GlistPrison.Networking
+{
+    [RequireComponent(typeof(NetworkManager), typeof(UnityTransport))]
+    public sealed class NetworkSession : MonoBehaviour
+    {
+        public const int MaxPlayers = 5;
+        public const ushort DefaultPort = 7777;
+
+        private readonly HashSet<ulong> admittedClients = new();
+        private NetworkManager manager;
+        private UnityTransport transport;
+        private string address = "127.0.0.1";
+        private string status = "Ready";
+
+        private void Awake()
+        {
+            manager = GetComponent<NetworkManager>();
+            transport = GetComponent<UnityTransport>();
+            manager.NetworkConfig ??= new NetworkConfig();
+            manager.NetworkConfig.NetworkTransport = transport;
+            manager.NetworkConfig.ConnectionApproval = true;
+            manager.ConnectionApprovalCallback = ApproveConnection;
+            manager.OnClientConnectedCallback += OnConnected;
+            manager.OnClientDisconnectCallback += OnDisconnected;
+        }
+
+        public bool StartHost()
+        {
+            if (manager.IsListening || manager.ShutdownInProgress)
+                return false;
+
+            admittedClients.Clear();
+            transport.SetConnectionData("127.0.0.1", DefaultPort, "0.0.0.0");
+            bool started = manager.StartHost();
+            status = started ? "Hosting" : "Could not start host";
+            return started;
+        }
+
+        public bool StartClient(string hostAddress)
+        {
+            if (manager.IsListening || manager.ShutdownInProgress || string.IsNullOrWhiteSpace(hostAddress))
+                return false;
+
+            transport.SetConnectionData(hostAddress.Trim(), DefaultPort);
+            bool started = manager.StartClient();
+            status = started ? "Connecting..." : "Could not start client";
+            return started;
+        }
+
+        private void ApproveConnection(NetworkManager.ConnectionApprovalRequest request,
+            NetworkManager.ConnectionApprovalResponse response)
+        {
+            // Reserve slots during approval as well as after synchronization completes.
+            // This prevents simultaneous join requests from exceeding the session limit.
+            bool approved = admittedClients.Contains(request.ClientNetworkId) || admittedClients.Count < MaxPlayers;
+            if (approved)
+                admittedClients.Add(request.ClientNetworkId);
+
+            response.Approved = approved;
+            response.CreatePlayerObject = false; // Player prefab will be introduced with gameplay.
+            response.Pending = false;
+            response.Reason = approved ? string.Empty : "Session is full (5 players maximum).";
+        }
+
+        private void OnConnected(ulong clientId)
+        {
+            if (clientId == manager.LocalClientId)
+                status = manager.IsHost ? "Hosting" : "Connected";
+        }
+
+        private void OnDisconnected(ulong clientId)
+        {
+            admittedClients.Remove(clientId);
+            if (clientId == manager.LocalClientId)
+                status = string.IsNullOrEmpty(manager.DisconnectReason) ? "Disconnected" : manager.DisconnectReason;
+        }
+
+        private void OnDestroy()
+        {
+            if (manager == null)
+                return;
+
+            manager.OnClientConnectedCallback -= OnConnected;
+            manager.OnClientDisconnectCallback -= OnDisconnected;
+            if (manager.ConnectionApprovalCallback == ApproveConnection)
+                manager.ConnectionApprovalCallback = null;
+        }
+
+        private void OnGUI()
+        {
+            if (!Debug.isDebugBuild)
+                return;
+
+            GUILayout.BeginArea(new Rect(20, 20, 360, 240), "Glist Prison — Development Session", GUI.skin.window);
+            GUILayout.Label(status);
+            if (!manager.IsListening)
+            {
+                address = GUILayout.TextField(address);
+                GUI.enabled = !manager.ShutdownInProgress;
+                if (GUILayout.Button("Host (up to 5 players)"))
+                    StartHost();
+                if (GUILayout.Button("Connect"))
+                    StartClient(address);
+                GUI.enabled = true;
+            }
+            else
+            {
+                if (manager.IsServer)
+                    GUILayout.Label($"Players: {manager.ConnectedClients.Count}/{MaxPlayers}");
+                if (GUILayout.Button("Disconnect"))
+                {
+                    manager.Shutdown();
+                    status = "Disconnected";
+                }
+            }
+            GUILayout.EndArea();
+        }
+    }
+}

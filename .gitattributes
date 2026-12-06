@@ -4,6 +4,11 @@
 *.json text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
-*.unity text eol=lf
-*.prefab text eol=lf
-*.meta text eol=lf
+*.asmdef text eol=lf
+*.inputactions text eol=lf
+*.ps1 text eol=lf
+# Unity emits spaces for empty YAML values; preserve its serialization.
+*.unity text eol=lf whitespace=-blank-at-eol
+*.prefab text eol=lf whitespace=-blank-at-eol
+*.meta text eol=lf whitespace=-blank-at-eol
+*.asset text=auto eol=lf whitespace=-blank-at-eol

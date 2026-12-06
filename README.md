@@ -4,14 +4,56 @@
 
 ## Состояние
 
-0.0.1 — подготовлен репозиторий для командной разработки. Unity-проект и игровой прототип ещё не созданы. Версия Unity, рендер-пайплайн и сетевая библиотека пока не выбраны.
+0.1.0 — создан Unity-проект на Universal Render Pipeline (URP), подключены зависимости и подготовлена стартовая сцена с тестовой сетевой сессией. Игровые механики, персонажи, анимационные клипы и Steam-лобби ещё не реализованы.
 
 ## Начало работы
 
-1. Клонировать репозиторий.
-2. После создания Unity-проекта использовать точную версию редактора из `ProjectSettings/ProjectVersion.txt`.
-3. Хранить в Git `Assets/` вместе с `.meta`, `Packages/` и `ProjectSettings/`. Кэш и сборки исключены через `.gitignore`.
-4. Для Unity использовать Visible Meta Files и текстовую сериализацию Force Text.
+1. Установить **Unity 6000.6.12f1** через Unity Hub. Точная версия закреплена в `ProjectSettings/ProjectVersion.txt`. Для Windows-сборки нужен Windows Build Support; исходная конфигурация использует Mono.
+2. Клонировать репозиторий и добавить его корневую папку в Unity Hub через Add project from disk.
+3. Дождаться загрузки пакетов и импорта. Для Git-зависимости Steamworks.NET нужны установленный Git и доступ к GitHub.
+4. Открыть `Assets/_Project/Scenes/Bootstrap.unity` и нажать Play. Панель Development Session доступна в редакторе и Development Build.
+5. Для локальной проверки запустить Host в одном экземпляре, Connect — в другом. На одном компьютере адрес `127.0.0.1`, в локальной сети — IP хоста. Порт UDP `7777`, до 5 участников **включая хоста**. Пока подключаются только сессии, игровые персонажи не создаются.
+
+## Зависимости
+
+| Пакет | Версия | Назначение |
+| --- | --- | --- |
+| Universal RP | 17.6.0 | 3D-рендеринг, освещение, постобработка и Shader Graph |
+| Input System | 1.20.1 | Клавиатура, мышь, геймпады; базовые действия из шаблона |
+| Cinemachine | 6.6.0 | Камеры |
+| Animation Rigging | 6.6.0 | Риги и процедурная настройка анимаций |
+| Timeline | 6.6.0 | Сценические последовательности |
+| AI Navigation | 2.0.17 | NavMesh для будущих NPC |
+| Netcode for GameObjects | 2.14.0 | Сетевая синхронизация GameObject |
+| Unity Transport | 6.6.0 | Транспорт для локальной/IP-проверки |
+| Steamworks.NET | 2025.165.0 | Обёртка Steam API, закреплена Git-тегом |
+| Unity UI | 2.6.0 | UI и TextMesh Pro |
+| Test Framework | 1.8.0 | Автоматические проверки |
+
+Прямые зависимости указаны в `Packages/manifest.json`, разрешённые версии и Git-ревизия — в `Packages/packages-lock.json`. Обновлять эти файлы вместе. Версии 6.6.0 ряда пакетов входят в выбранный редактор.
+
+Steamworks.NET установлен по [официальной инструкции](https://steamworks.github.io/installation/). Он сам по себе не предоставляет транспорт для Netcode. Steam P2P, лобби, приглашения, инициализация Steam API и App ID проекта будут подключены отдельно. Для текущей сцены Steam не требуется. Созданный пакетом локальный `steam_appid.txt` не отслеживается Git и не должен попадать в релиз Steam.
+
+## Структура и проверки
+
+- `Assets/_Project/Scenes/Bootstrap.unity` — стартовая сцена с камерой, светом, площадкой и Network Session.
+- `Assets/_Project/Scripts/Runtime` — код игры; `Editor` — настройка, валидация и сборка.
+- `Assets/_Project/Tests/PlayMode` — сетевой интеграционный тест: хост + 4 клиента, отказ шестому участнику и повторное заполнение освободившегося места.
+- `Assets/Settings` — настройки URP из штатного шаблона Universal 3D; `Assets/Scenes/SampleScene.unity` — исходная сцена шаблона, в сборку не включена.
+
+В редакторе: меню **Glist Prison → Validate Project**, **Build Windows Development**. Повторный **Configure Project** сохраняет существующую Bootstrap-сцену, но применяет базовые настройки проекта и список сцен сборки.
+
+Из PowerShell в корне репозитория:
+
+```powershell
+.\Tools\Unity.ps1 -Action Validate -EditorPath 'D:\unity\6000.6.12f1\Editor\Unity.exe'
+.\Tools\Unity.ps1 -Action Test -EditorPath 'D:\unity\6000.6.12f1\Editor\Unity.exe'
+.\Tools\Unity.ps1 -Action Build -EditorPath 'D:\unity\6000.6.12f1\Editor\Unity.exe'
+```
+
+Перед запуском команд закрыть редактор этого проекта. Логи и результаты тестов — `Logs/`, сборка — `Builds/Windows/GlistPrison.exe`; эти папки не коммитятся. Для проверки тестов через UI: Window → General → Test Runner → PlayMode.
+
+В Git хранятся `Assets/` вместе с `.meta`, `Packages/` и `ProjectSettings/`. Настроены Visible Meta Files, текстовая сериализация Force Text и линейное цветовое пространство.
 
 ## Командная работа
 
