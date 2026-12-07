@@ -193,6 +193,7 @@ namespace GlistPrison.Editor
             ConcreteLightPolishTools.ApplyGeometry(scene);
             CeilingAmbientTools.ApplyGeometry(scene);
             FirstCellSpawnTools.ApplyGeometry(scene);
+            PipeSteelTools.ApplyGeometry(scene);
 
             var probe = new GameObject("Concrete Floor Reflection Probe").AddComponent<ReflectionProbe>();
             var floorBounds = floors.GetComponentsInChildren<MeshRenderer>().First().bounds;

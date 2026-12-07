@@ -61,6 +61,14 @@ namespace GlistPrison.Tests
             foreach(var computer in GameObject.FindObjectsByType<Transform>().Where(t=>t.name=="Office Computer"))
                 Assert.That(computer.Find("Mouse").position.x,Is.LessThan(computer.Find("Keyboard").position.x),"Seated user faces -Z: right is -X.");
             Assert.That(GameObject.Find("Routed Ceiling Utilities v4"),Is.Not.Null);
+            var utilities=GameObject.Find("Routed Ceiling Utilities v4");
+            foreach(var pipe in utilities.GetComponentsInChildren<MeshRenderer>().Where(r=>r.name=="Utility Pipe"||r.name=="Rounded Pipe Elbow"||r.name=="Pipe Coupling"))
+            {
+                Assert.That(pipe.sharedMaterial.shader.name,Is.EqualTo("GlistPrison/Worn Pipe Steel"),"Pipe material must resolve its shader in the actual project.");
+                Assert.That(pipe.sharedMaterial.GetTexture("_BaseMap"),Is.Not.Null);
+                Assert.That(pipe.sharedMaterial.GetTexture("_NormalMap"),Is.Not.Null);
+                Assert.That(pipe.sharedMaterial.GetTexture("_MetallicSmoothnessMap"),Is.Not.Null);
+            }
             Assert.That(GameObject.FindObjectsByType<Transform>().Count(t=>t.name=="Pier Plinth Foot"),Is.EqualTo(12));
             Assert.That(Object.FindObjectsByType<EmergencyDuck>().Length, Is.Zero);
             Assert.That(Object.FindObjectsByType<TextMesh>().Length, Is.Zero);
