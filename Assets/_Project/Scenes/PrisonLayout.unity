@@ -1708,7 +1708,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: GlistPrison.Runtime::GlistPrison.Interactions.PrisonDoor
   ShowTopMostFoldoutHeaderGroup: 1
-  openAngle: -95
+  openAngle: 85
 --- !u!1 &21295010
 GameObject:
   m_ObjectHideFlags: 0

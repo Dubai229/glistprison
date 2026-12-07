@@ -25,20 +25,58 @@ namespace GlistPrison.Tests
             yield return null;
             var lighting=Object.FindFirstObjectByType<PrisonLightingMode>();
             Assert.That(lighting,Is.Not.Null);
+            Assert.That(Object.FindObjectsByType<Transform>().Count(t => t.name == "Daylight window grille"), Is.EqualTo(9));
+            Assert.That(GameObject.Find("Daylight window grille").transform.childCount, Is.EqualTo(16));
+            Assert.That(RenderSettings.skybox.shader.name, Is.EqualTo("GlistPrison/Corridor Day Sky"));
+            var windowLight = GameObject.Find("Daylight through window bars").GetComponent<Light>();
+            Assert.That(windowLight.enabled && windowLight.shadows == LightShadows.Soft, Is.True);
+            Physics.SyncTransforms();
+            Assert.That(Physics.Raycast(new Vector3(5.2f, 2.2f, 23.45f), Vector3.forward, 2), Is.False);
+            Assert.That(Physics.Raycast(new Vector3(5.2f, .4f, 23.45f), Vector3.forward, 2), Is.True);
+            Assert.That(Physics.Raycast(new Vector3(5, 1, -32), Vector3.down, out var yard, 2), Is.True);
+            Assert.That(yard.collider.name, Is.EqualTo("Exterior prison yard"));
+            Assert.That(Physics.Raycast(new Vector3(5, 1.3f, -28), Vector3.back, out var gateHit, 2), Is.True);
+            Assert.That(gateHit.collider.GetComponent<PrisonDoor>().name, Is.EqualTo("Yard Gate"));
             Assert.That(lighting.lamps.Count(l=>l.name=="Cell Interior Diffuse"),Is.EqualTo(6));
             Assert.That(lighting.lamps.Count(l=>l.type==LightType.Spot),Is.EqualTo(13));
             Assert.That(lighting.lamps.Where(l=>l.type==LightType.Spot).All(l=>Vector3.Dot(l.transform.forward,Vector3.down)>.999f),Is.True);
             Assert.That(lighting.reflections.Length,Is.EqualTo(4));
             Assert.That(lighting.dayReflections.All(c=>c!=null),Is.True);
             Assert.That(lighting.eveningReflections.All(c=>c!=null),Is.True);
+            var diningLamps = GameObject.Find("Dining Ceiling Lights").GetComponentsInChildren<Light>(true);
+            Assert.That(diningLamps.Length, Is.EqualTo(8));
+            var libraryLamps = GameObject.Find("Library Ceiling Lights").GetComponentsInChildren<Light>(true);
+            Assert.That(libraryLamps.Length, Is.EqualTo(4));
+            Assert.That(diningLamps.All(light => light.enabled && light.intensity >= 5), Is.True);
+            Assert.That(libraryLamps.All(light => light.enabled && light.intensity >= 5), Is.True);
             lighting.SetDayMode(true);
             Assert.That(lighting.lamps.All(l=>!l.enabled),Is.True,"Daytime must switch off artificial lights.");
+            Assert.That(diningLamps.All(light => !light.enabled), Is.True);
+            Assert.That(libraryLamps.All(light => !light.enabled), Is.True);
             Assert.That(lighting.daylight.All(l=>l.enabled&&l.intensity>3),Is.True,"Daylight must remain independent of lamps.");
             lighting.SetDayMode(false);
             Assert.That(lighting.lamps.All(l=>l.enabled),Is.True);
             Assert.That(GameObject.Find("Continuous Lower Transition Wall"),Is.Null);
             var doors = Object.FindObjectsByType<PrisonDoor>();
-            Assert.That(doors.Length, Is.EqualTo(11));
+            Assert.That(doors.Length, Is.EqualTo(20));
+            var addedDoors = new[] { "Library Door", "Lounge Door", "Dining Door", "Workshop Door",
+                "Washroom Stall Door 1", "Washroom Stall Door 2", "Washroom Stall Door 3", "Washroom Stall Door 4" };
+            foreach (string doorName in addedDoors)
+            {
+                var roomDoor = doors.Single(door => door.name == doorName);
+                var center = roomDoor.transform.TransformPoint(new Vector3(.6f, 1.3f, 0));
+                Assert.That(Physics.Raycast(center + Vector3.left * .35f, Vector3.right, out var leaf, .7f), Is.True, doorName);
+                Assert.That(leaf.collider.GetComponent<PrisonDoor>(), Is.SameAs(roomDoor));
+            }
+            foreach (string room in addedDoors.Take(4))
+            {
+                var concrete = GameObject.Find(room + " Frame").GetComponentsInChildren<MeshRenderer>()
+                    .Where(renderer => renderer.sharedMaterial.shader.name == "GlistPrison/Worn Wall Concrete").ToArray();
+                Assert.That(concrete.Length, Is.EqualTo(4), room);
+                Assert.That(concrete.All(renderer => renderer.lightmapIndex >= 0 &&
+                    renderer.lightmapIndex < LightmapSettings.lightmaps.Length), Is.True,
+                    room + " concrete must share the adjoining baked lighting.");
+            }
             var cellGates=doors.Where(d=>d.name.StartsWith("Cell Gate ")).ToArray();
             Assert.That(cellGates.Length,Is.EqualTo(6));
             foreach(var gate in cellGates)
@@ -99,6 +137,25 @@ namespace GlistPrison.Tests
                 Assert.That(door.IsOpen, Is.True, "All requested doors must open in offline mode.");
             }
             yield return new WaitForSeconds(0.8f);
+            Assert.That(checkpoint[0].transform.forward.x, Is.GreaterThan(.99f),
+                "The first checkpoint gate must swing away from the cell hall.");
+            Assert.That(checkpoint[1].transform.forward.x, Is.GreaterThan(.99f),
+                "The second checkpoint gate must swing away from the cell hall.");
+            foreach (var gate in cellGates)
+            {
+                float towardHall = Mathf.Sign(10.5f - gate.transform.position.z);
+                Assert.That(gate.transform.right.z * towardHall, Is.GreaterThan(.99f), gate.name);
+            }
+            Assert.That(washroom.transform.right.z, Is.LessThan(-.99f));
+            Assert.That(doors.Single(d => d.name == "Guard Room Door").transform.right.z, Is.LessThan(-.99f));
+            Assert.That(doors.Single(d => d.name == "Solitary Gate").transform.right.z, Is.GreaterThan(.99f));
+            foreach (string doorName in addedDoors)
+            {
+                var roomDoor = doors.Single(door => door.name == doorName);
+                Vector3 outward = doorName is "Library Door" or "Lounge Door" ? Vector3.right : Vector3.left;
+                Assert.That(Vector3.Dot(roomDoor.transform.right, outward), Is.GreaterThan(.99f),
+                    doorName + " must swing from the room into the corridor, like a cell gate.");
+            }
             offline.transform.position = spawnPosition;
             Physics.SyncTransforms();
             var glass = GameObject.Find("Observation Glass");
@@ -127,17 +184,17 @@ namespace GlistPrison.Tests
             Assert.That(Object.FindObjectsByType<MeshRenderer>().Count(r=>r.name=="Upper Grille Cross Brace"),Is.EqualTo(36));
             Assert.That(GameObject.Find("Recessed Corridor Ceiling"),Is.Null);
             var openingCenter=new Vector3(-17.833333f,1.3f,14.45f);
-            Assert.That(Physics.Raycast(openingCenter,Vector3.left,out var entryLeft,1),Is.True);
-            Assert.That(Physics.Raycast(openingCenter,Vector3.right,out var entryRight,1),Is.True);
-            Assert.That(entryLeft.distance+entryRight.distance,Is.EqualTo(1.145f).Within(0.05f),"Cell doorway must be narrower than the old 1.6m gap.");
+            float leftJamb = WallDistance(openingCenter, Vector3.left, 1);
+            float rightJamb = WallDistance(openingCenter, Vector3.right, 1);
+            Assert.That(leftJamb + rightJamb, Is.EqualTo(1.145f).Within(.05f), "Cell doorway must retain its jamb spacing.");
             Assert.That(Physics.Raycast(new Vector3(-18,1.9f,10.5f),Vector3.up,out var ceilingHeight,3),Is.True);
             Assert.That(ceilingHeight.point.y,Is.EqualTo(4.56f).Within(0.02f),"Central ceiling must be raised to 4.56m.");
 
             // The six-metre insertion keeps the cell interiors intact and expands the walkable hall.
             for (float x = -20; x <= -5; x += 2)
-            for (float z = 7.25f; z <= 13.75f; z += 1.5f)
+            for (float z = 8.2f; z <= 12.8f; z += 1.5f)
                 Assert.That(Physics.CheckCapsule(new Vector3(x,0.35f,z), new Vector3(x,1.5f,z), 0.3f),
-                    Is.False, "The entire nine-metre cell corridor must remain clear.");
+                    Is.False, "The central aisle must remain clear with the cell gates open.");
 
             Assert.That(Physics.Raycast(new Vector3(2,1.4f,7), Vector3.right, 2), Is.True,
                 "The exit wall must close the end beside the lower cells.");
@@ -146,9 +203,9 @@ namespace GlistPrison.Tests
             for (float x = -4; x <= 3; x += 0.25f)
                 Assert.That(Physics.CheckCapsule(new Vector3(x,0.35f,10.5f), new Vector3(x,1.5f,10.5f), 0.3f),
                     Is.False, "The curved transition and both opened gates must allow passage.");
-            Assert.That(Physics.Raycast(new Vector3(2.6f,1.4f,10.5f),Vector3.forward,out var upperCorridorWall,2),Is.True);
-            Assert.That(Physics.Raycast(new Vector3(2.6f,1.4f,10.5f),Vector3.back,out var lowerCorridorWall,2),Is.True);
-            Assert.That(upperCorridorWall.distance+lowerCorridorWall.distance,Is.EqualTo(1.72f).Within(0.05f));
+            var checkpointCenter = new Vector3(2.6f, 1.4f, 10.5f);
+            Assert.That(WallDistance(checkpointCenter, Vector3.forward, 2) + WallDistance(checkpointCenter, Vector3.back, 2),
+                Is.EqualTo(1.72f).Within(.05f));
             Assert.That(Physics.Raycast(new Vector3(3.5f,1.4f,10.5f), Vector3.right, 5), Is.True,
                 "The wall beyond the exit must form a T-junction, not a straight passage.");
 
@@ -235,7 +292,23 @@ namespace GlistPrison.Tests
             Assert.That(manager.LocalClient.PlayerObject.transform.position.x, Is.InRange(-19,-15));
             Assert.That(manager.LocalClient.PlayerObject.transform.position.z, Is.InRange(15.5f,19.5f));
             Assert.That(manager.LocalClient.PlayerObject.GetComponentInChildren<UniversalAdditionalCameraData>(true).antialiasing,Is.EqualTo(AntialiasingMode.TemporalAntiAliasing));
-            foreach (var door in doors) Assert.That(door.IsSpawned, Is.True, "Scene doors must participate in the host session.");
+            var hostedDoors = Object.FindObjectsByType<PrisonDoor>();
+            Assert.That(hostedDoors.Length, Is.EqualTo(20));
+            foreach (var door in hostedDoors) Assert.That(door.IsSpawned, Is.True, "All doors must participate in the host session.");
+            Assert.That(hostedDoors.Single(d => d.name == "Yard Gate").NetworkObject.PrefabIdHash, Is.Not.Zero);
+            var hostPlayer = manager.LocalClient.PlayerObject.GetComponent<FirstPersonController>();
+            var diningDoor = hostedDoors.Single(d => d.name == "Dining Door");
+            hostPlayer.transform.position = diningDoor.transform.position + Vector3.left;
+            diningDoor.Interact(hostPlayer);
+            Assert.That(diningDoor.IsOpen, Is.True);
+        }
+
+        private static float WallDistance(Vector3 origin, Vector3 direction, float distance)
+        {
+            var hits = Physics.RaycastAll(origin, direction, distance)
+                .Where(hit => hit.collider.GetComponentInParent<PrisonDoor>() == null).ToArray();
+            Assert.That(hits, Is.Not.Empty);
+            return hits.Min(hit => hit.distance);
         }
 
         private static Vector3 World(int x, int z) => new(-27.5f + x * 0.5f,0,-28.5f + z * 0.5f);

@@ -1,3 +1,5 @@
+using GlistPrison.Interactions;
+using GlistPrison.Networking;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -8,7 +10,15 @@ namespace GlistPrison.Player
         [SerializeField] private FirstPersonController offlinePlayer;
         private bool offlineActive;
 
-        private void Start() => UpdateOfflinePlayer();
+        private void Start()
+        {
+            if (gameObject.scene.name == "PrisonLayout")
+            {
+                var session = FindAnyObjectByType<NetworkSession>();
+                session.InstallRoomDoors(gameObject.AddComponent<PrisonRoomDoors>());
+            }
+            UpdateOfflinePlayer();
+        }
         private void Update() => UpdateOfflinePlayer();
 
         private void UpdateOfflinePlayer()

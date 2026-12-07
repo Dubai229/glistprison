@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GlistPrison.Interactions;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
@@ -18,6 +19,7 @@ namespace GlistPrison.Networking
         private bool menuVisible;
         private NetworkManager manager;
         private UnityTransport transport;
+        private PrisonRoomDoors roomDoors;
         private string address = "127.0.0.1";
         private string status = "Ready";
 
@@ -41,7 +43,9 @@ namespace GlistPrison.Networking
             admittedClients.Clear();
             spawnSlots.Clear();
             transport.SetConnectionData("127.0.0.1", DefaultPort, "0.0.0.0");
+            roomDoors?.RemoveOfflineDoors();
             bool started = manager.StartHost();
+            if (!started) roomDoors?.RestoreOfflineDoors();
             status = started ? "Hosting" : "Could not start host";
             return started;
         }
@@ -52,9 +56,17 @@ namespace GlistPrison.Networking
                 return false;
 
             transport.SetConnectionData(hostAddress.Trim(), DefaultPort);
+            roomDoors?.RemoveOfflineDoors();
             bool started = manager.StartClient();
+            if (!started) roomDoors?.RestoreOfflineDoors();
             status = started ? "Connecting..." : "Could not start client";
             return started;
+        }
+
+        internal void InstallRoomDoors(PrisonRoomDoors installation)
+        {
+            roomDoors = installation;
+            roomDoors.Initialize(manager);
         }
 
         private void ApproveConnection(NetworkManager.ConnectionApprovalRequest request,

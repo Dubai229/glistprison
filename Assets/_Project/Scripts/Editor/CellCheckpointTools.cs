@@ -89,7 +89,10 @@ namespace GlistPrison.Editor
             gate.localPosition=new Vector3(x,0,9.8f);
             gate.gameObject.AddComponent<NetworkObject>();
             var door=gate.gameObject.AddComponent<PrisonDoor>();
-            var settings=new SerializedObject(door); settings.FindProperty("openAngle").floatValue=-95; settings.ApplyModifiedPropertiesWithoutUndo();
+            var settings = new SerializedObject(door);
+            // The first leaf swings into the checkpoint. Stop short of 90° to clear the second leaf.
+            settings.FindProperty("openAngle").floatValue = number == 1 ? 85f : -95f;
+            settings.ApplyModifiedPropertiesWithoutUndo();
             var body=gate.gameObject.AddComponent<BoxCollider>();
             body.center=new Vector3(0,1.3f,0.7f); body.size=new Vector3(0.12f,2.6f,1.4f);
             for(int i=0;i<=10;i++)
