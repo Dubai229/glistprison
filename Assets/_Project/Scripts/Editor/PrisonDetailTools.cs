@@ -78,20 +78,9 @@ namespace GlistPrison.Editor
                 Undo.RecordObject(mouse,"Move mouse to user's right");
                 mouse.position = new Vector3(keyboard.position.x-.34f,mouse.position.y,keyboard.position.z+.01f);
             }
-            var session = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<NetworkSession>()).Single();
-            var points = session.transform.Find("Player Spawn Points");
-            Vector3[] positions = { new(-18.3f,.1f,13.3f),new(-16.9f,.1f,13.3f),new(-15.5f,.1f,13.3f),new(-18.3f,.1f,11.8f),new(-16.9f,.1f,11.8f) };
-            for(int i=0;i<points.childCount;i++) SetSpawn(points.GetChild(i),positions[i]);
-            foreach(var player in scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<FirstPersonController>())) SetSpawn(player.transform,positions[0]);
+            FirstCellSpawnTools.ApplyGeometry(scene);
             Pipes(root,pipe,iron);
             AssetDatabase.SaveAssets();
-        }
-
-        private static void SetSpawn(Transform point,Vector3 position)
-        {
-            Undo.RecordObject(point,"Spawn beside first cell");
-            point.SetPositionAndRotation(position,Quaternion.LookRotation(new Vector3(-24.25f,position.y,15)-position));
-            PrefabUtility.RecordPrefabInstancePropertyModifications(point);
         }
 
         private static void Washroom(Transform root,Material concrete,Material paint,Material iron)

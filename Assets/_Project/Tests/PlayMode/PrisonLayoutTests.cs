@@ -18,7 +18,7 @@ namespace GlistPrison.Tests
         private Scene layout;
 
         [UnityTest]
-        public IEnumerator RoomsAreReachableAndHostSpawnsBesideFirstCell()
+        public IEnumerator RoomsAreReachableAndHostSpawnsInsideFirstCell()
         {
             yield return SceneManager.LoadSceneAsync("Assets/_Project/Scenes/PrisonLayout.unity", LoadSceneMode.Single);
             layout = SceneManager.GetActiveScene();
@@ -70,8 +70,18 @@ namespace GlistPrison.Tests
             Assert.That(aa.antialiasing,Is.EqualTo(AntialiasingMode.TemporalAntiAliasing));
             Assert.That(aa.renderPostProcessing,Is.True);
             Assert.That(offline.transform.position.x, Is.InRange(-19,-15));
-            Assert.That(offline.transform.position.z, Is.InRange(11,14));
+            Assert.That(offline.transform.position.z, Is.InRange(15.5f,19.5f));
             offline.SetControl(false); // Keep the walkability scan independent of the player's capsule.
+            Physics.SyncTransforms();
+            var spawnPoints=GameObject.Find("Player Spawn Points").transform.Cast<Transform>().ToArray();
+            Assert.That(spawnPoints.Length,Is.EqualTo(5));
+            foreach(var point in spawnPoints)
+            {
+                Assert.That(point.position.x,Is.InRange(-19.8f,-15.8f));
+                Assert.That(point.position.z,Is.InRange(15.5f,19.5f));
+                Assert.That(Physics.CheckCapsule(point.position+Vector3.up*.35f,point.position+Vector3.up*1.5f,.3f),Is.False,"Spawn must be clear of cell walls and the closed gate.");
+                foreach(var other in spawnPoints.Where(p=>p!=point))Assert.That(Vector3.Distance(point.position,other.position),Is.GreaterThan(1.2f));
+            }
             Vector3 spawnPosition = offline.transform.position;
             foreach (var door in doors)
             {
@@ -215,7 +225,7 @@ namespace GlistPrison.Tests
             while (manager.LocalClient?.PlayerObject == null && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.That(manager.LocalClient.PlayerObject, Is.Not.Null);
             Assert.That(manager.LocalClient.PlayerObject.transform.position.x, Is.InRange(-19,-15));
-            Assert.That(manager.LocalClient.PlayerObject.transform.position.z, Is.InRange(11,14));
+            Assert.That(manager.LocalClient.PlayerObject.transform.position.z, Is.InRange(15.5f,19.5f));
             Assert.That(manager.LocalClient.PlayerObject.GetComponentInChildren<UniversalAdditionalCameraData>(true).antialiasing,Is.EqualTo(AntialiasingMode.TemporalAntiAliasing));
             foreach (var door in doors) Assert.That(door.IsSpawned, Is.True, "Scene doors must participate in the host session.");
         }
