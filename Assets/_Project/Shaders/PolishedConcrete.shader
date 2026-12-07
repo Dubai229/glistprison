@@ -46,6 +46,8 @@ Shader "GlistPrison/Polished Concrete"
         {
             float4 positionOS : POSITION;
             float3 normalOS : NORMAL;
+            float2 lightmapUV : TEXCOORD1;
+            float2 dynamicLightmapUV : TEXCOORD2;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
         struct Varyings
@@ -54,6 +56,7 @@ Shader "GlistPrison/Polished Concrete"
             float3 positionWS : TEXCOORD0;
             half3 normalWS : TEXCOORD1;
             half fog : TEXCOORD2;
+            float2 lightmapUV : TEXCOORD3;
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
@@ -68,6 +71,7 @@ Shader "GlistPrison/Polished Concrete"
             output.positionWS = positions.positionWS;
             output.normalWS = TransformObjectToWorldNormal(input.normalOS);
             output.fog = ComputeFogFactor(positions.positionCS.z);
+            output.lightmapUV = input.lightmapUV * unity_LightmapST.xy + unity_LightmapST.zw;
             return output;
         }
 
@@ -108,6 +112,14 @@ Shader "GlistPrison/Polished Concrete"
             float antialias = max(fwidth(edge), 0.0001);
             return 1 - smoothstep(_JointWidth * 0.5, _JointWidth * 0.5 + antialias, edge);
         }
+        half3 SlabNormal(float3 p, half3 n)
+        {
+            if(_JointSpacing<.1) return n;
+            float2 d=(frac(p.xz/_JointSpacing+.5)-.5)*_JointSpacing;
+            float2 t=saturate((abs(d)-_JointWidth*.5)/.016);
+            float2 slope=sign(d)*6*t*(1-t)*(.0025/.016);
+            return normalize(n-half3(slope.x,0,slope.y));
+        }
         ENDHLSL
 
         Pass
@@ -122,6 +134,8 @@ Shader "GlistPrison/Polished Concrete"
             #pragma fragment ConcreteFragment
             #pragma multi_compile_instancing
             #pragma multi_compile_fog
+            #pragma multi_compile _ LIGHTMAP_ON
+            #pragma multi_compile _ DIRLIGHTMAP_COMBINED
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -146,6 +160,9 @@ Shader "GlistPrison/Polished Concrete"
                 half joint = JointMask(input.positionWS);
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb * _BaseColor.rgb;
+                float2 slab=floor(input.positionWS.xz/max(_JointSpacing,.1));
+                half variation=frac(sin(dot(slab,float2(127.1,311.7)))*43758.5453);
+                surface.albedo *= _JointSpacing>.1 ? lerp(.95,1.04,variation) : 1;
                 surface.albedo *= lerp(1, 0.45, joint);
                 surface.metallic = 0;
                 surface.specular = half3(0.04,0.04,0.04);
@@ -159,10 +176,14 @@ Shader "GlistPrison/Polished Concrete"
                 InputData lighting = (InputData)0;
                 lighting.positionWS = input.positionWS;
                 lighting.positionCS = input.positionCS;
-                lighting.normalWS = SurfaceNormal(uv);
+                lighting.normalWS = SlabNormal(input.positionWS,SurfaceNormal(uv));
                 lighting.viewDirectionWS = view;
                 lighting.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
-                lighting.bakedGI = SampleSH(lighting.normalWS);
+                #if defined(LIGHTMAP_ON)
+                    lighting.bakedGI = SampleLightmap(input.lightmapUV, lighting.normalWS);
+                #else
+                    lighting.bakedGI = SampleSH(lighting.normalWS);
+                #endif
                 lighting.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 lighting.shadowMask = half4(1,1,1,1);
                 lighting.vertexLighting = VertexLighting(input.positionWS, lighting.normalWS);
@@ -189,13 +210,39 @@ Shader "GlistPrison/Polished Concrete"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = SurfaceUV(input.positionWS, GetWorldSpaceNormalizeViewDir(input.positionWS));
-                float3 normalWS = SurfaceNormal(uv);
+                float3 normalWS = SlabNormal(input.positionWS,SurfaceNormal(uv));
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 oct = PackNormalOctQuadEncode(normalWS) * 0.5 + 0.5;
                     return half4(PackFloat2To888(saturate(oct)), 0);
                 #else
                     return half4(normalWS, 0);
                 #endif
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ConcreteMeta"
+            Tags { "LightMode"="Meta" }
+            Cull Off
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex ConcreteMetaVertex
+            #pragma fragment ConcreteMetaFragment
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
+            Varyings ConcreteMetaVertex(Attributes input)
+            {
+                Varyings output=(Varyings)0;
+                output.positionCS=UnityMetaVertexPosition(input.positionOS.xyz,input.lightmapUV,input.dynamicLightmapUV);
+                output.positionWS=TransformObjectToWorld(input.positionOS.xyz);
+                return output;
+            }
+            half4 ConcreteMetaFragment(Varyings input):SV_Target
+            {
+                MetaInput meta=(MetaInput)0;
+                float2 uv=input.positionWS.xz/max(_MetersPerRepeat,.1);
+                meta.Albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,uv).rgb*_BaseColor.rgb;
+                return MetaFragment(meta);
             }
             ENDHLSL
         }

@@ -43,16 +43,16 @@ Material:
     m_Floats:
     - _Cull: 2
     - _Cutoff: 0.5
-    - _DetailStrength: 0.12
-    - _JointSpacing: 0
-    - _JointWidth: 0.004
+    - _DetailStrength: 0.05
+    - _JointSpacing: 2
+    - _JointWidth: 0.007
     - _MetersPerRepeat: 2
-    - _NormalStrength: 0.65
+    - _NormalStrength: 0.45
     - _ParallaxDepth: 0.005
-    - _RoughnessMax: 0.65
-    - _RoughnessMin: 0.08
+    - _RoughnessMax: 0.35
+    - _RoughnessMin: 0.25
     - _Surface: 0
-    - _Wetness: 0.35
+    - _Wetness: 0.55
     m_Colors:
     - _BaseColor: {r: 0.8, g: 0.8, b: 0.8, a: 1}
   m_BuildTextureStacks: []

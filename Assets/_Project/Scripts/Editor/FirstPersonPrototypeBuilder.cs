@@ -310,7 +310,9 @@ namespace GlistPrison.Editor
             camera.farClipPlane = 80;
             camera.enabled = false;
             view.gameObject.AddComponent<AudioListener>().enabled = false;
-            view.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            var cameraData = view.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            cameraData.renderPostProcessing = true;
+            cameraData.antialiasing = AntialiasingMode.TemporalAntiAliasing;
             var hands = Pivot("First Person Hands", view, Vector3.zero);
             foreach (int side in new[] { -1, 1 })
             {

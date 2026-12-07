@@ -179,10 +179,25 @@ namespace GlistPrison.Editor
 
             WidenCellCorridorGeometry(scene);
             AddCellBlockExitGeometry(scene);
+            ReviseSideRoomsGeometry(scene);
+            GuardWingTools.ApplyGeometry(scene);
+            CellCheckpointTools.ApplyGeometry(scene);
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(IndustrialPendantTools.PrefabPath) != null)
+                IndustrialPendantTools.ApplyGeometry(scene);
+            CellArchitectureTools.ApplyGeometry(scene);
+            PrisonDetailTools.ApplyGeometry(scene);
+            CorridorBeamTools.ApplyGeometry(scene);
+            PrisonHeightTools.ApplyGeometry(scene);
+            PrisonLightingTools.ApplyGeometry(scene);
+            BrightPrisonTools.ApplyGeometry(scene);
+            ConcreteLightPolishTools.ApplyGeometry(scene);
+            CeilingAmbientTools.ApplyGeometry(scene);
 
             var probe = new GameObject("Concrete Floor Reflection Probe").AddComponent<ReflectionProbe>();
-            probe.transform.position = new Vector3(0,2,5);
-            probe.size = new Vector3(44,7,38);
+            var floorBounds = floors.GetComponentsInChildren<MeshRenderer>().First().bounds;
+            foreach (var renderer in floors.GetComponentsInChildren<MeshRenderer>()) floorBounds.Encapsulate(renderer.bounds);
+            probe.transform.position = new Vector3(floorBounds.center.x,2,floorBounds.center.z);
+            probe.size = new Vector3(floorBounds.size.x,7,floorBounds.size.z);
             probe.resolution = 256;
             probe.hdr = true;
             probe.boxProjection = true;
@@ -207,6 +222,8 @@ namespace GlistPrison.Editor
             }
             EditorSceneManager.SaveScene(scene);
             ProjectSetup.SetBuildScenes();
+            ValidateNetworkObjects(scene);
+            EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
             Validate();
             if (!Application.isBatchMode)
@@ -291,6 +308,124 @@ namespace GlistPrison.Editor
             WallZ(exit, 3, 6, 15, new Vector2(8.5f,12.5f));
         }
 
+        [MenuItem("Glist Prison/Expand Rooms and Separate Guard Wing")]
+        public static void ApplySideRoomRevision()
+        {
+            if (Application.isPlaying) throw new InvalidOperationException("Stop Play mode first.");
+            var scene = Application.isBatchMode
+                ? EditorSceneManager.OpenScene(ScenePath) : SceneManager.GetActiveScene();
+            if (scene.path != ScenePath) throw new InvalidOperationException("Open PrisonLayout first.");
+            bool wasDirty = scene.isDirty;
+            if (!Application.isBatchMode)
+            {
+                const string backup = "Assets/_Project/Scenes/Archive/PrisonLayout_BeforeSideRoomRevision.unity";
+                Directory.CreateDirectory(Path.GetDirectoryName(backup));
+                if (!File.Exists(backup)) EditorSceneManager.SaveScene(scene, backup, true);
+            }
+            ReviseSideRoomsGeometry(scene);
+            RefreshReflections(scene);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!wasDirty) EditorSceneManager.SaveScene(scene);
+            Debug.Log("GLIST_SIDE_ROOMS_REVISED: lounge 25x14m, library 25x16m, separate guard and solitary side rooms.");
+        }
+
+        private static void ReviseSideRoomsGeometry(Scene scene)
+        {
+            var level = scene.GetRootGameObjects().Single(r => r.name == "Prison Layout — Walls Only").transform;
+            if (level.Find("Side Room Layout Revision 2") != null) return;
+            if (level.Find("Wide Cell Corridor (9 m)") == null)
+                throw new InvalidOperationException("Widen the cell corridor first.");
+            wallMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/LayoutBlockout/Layout_Wall.mat");
+            floorMaterial = AssetDatabase.LoadAssetAtPath<Material>(ConcreteFloorTools.MaterialPath);
+            lampMaterial = AssetDatabase.LoadAssetAtPath<Material>(ConcreteFloorTools.DirectoryPath + "/ReflectionLamp_Emissive.mat");
+            // Replace only the wall groups affected by the requested footprint changes.
+            foreach (string name in new[] { "Walls — Outer Shell", "Walls — Lounge", "Walls — Library and Office",
+                "Walls — Guard Room", "Walls — Holding Cell" })
+            {
+                var previous = level.Find(name);
+                if (previous != null) Undo.DestroyObjectImmediate(previous.gameObject);
+            }
+            var shell = NewRoomGroup("Walls — Outer Shell", level);
+            WallX(shell,-29,-22,7,new Vector2(4,6));
+            WallZ(shell,7,-29,-14);
+            WallX(shell,-14,7,22);
+            WallZ(shell,22,-14,20);
+            WallX(shell,20,11,22);
+            WallZ(shell,11,20,24);
+            WallX(shell,24,3,11);
+            WallZ(shell,3,20,24);
+            WallX(shell,20,-13,3);
+            WallZ(shell,-13,20,22);
+            WallX(shell,22,-28,-13);
+            WallZ(shell,-28,1,22);
+            WallX(shell,1,-28,-22);
+            WallZ(shell,-22,-29,1);
+
+            var lounge = NewRoomGroup("Walls — Lounge", level);
+            WallX(lounge,-15,-22,3);
+            WallZ(lounge,3,-29,-15,new Vector2(-21.2f,-19.2f));
+            var library = NewRoomGroup("Walls — Library and Office", level);
+            WallX(library,1,-22,3);
+            WallZ(library,3,-15,1,new Vector2(-6.8f,-4.8f));
+            var guard = NewRoomGroup("Walls — Guard Room", level);
+            WallX(guard,15,-28,-13,new Vector2(-17,-15));
+            // The existing cell-side wall at x=-13 closes the right side of the guard room.
+            var solitary = NewRoomGroup("Walls — Holding Cell", level);
+            WallX(solitary,6,-28,-20,new Vector2(-25,-23));
+            WallZ(solitary,-20,1,6);
+
+            var floors = level.Find("Floors");
+            var ceilings = level.Find("Ceilings");
+            if (ceilings == null) throw new InvalidOperationException("Add the layout ceiling first.");
+            foreach (var region in new[] {
+                ("South Rooms Extension", new Vector3(-7.5f,0,-21.5f), new Vector3(29,0.3f,15)),
+                ("Guard Wing Extension", new Vector3(-25,0,11.5f), new Vector3(6,0.3f,21)),
+                ("Guard North Extension", new Vector3(-17.5f,0,21), new Vector3(9,0.3f,2)) })
+            {
+                var floor = Box("Floor " + region.Item1, floors, region.Item2 + Vector3.down * 0.15f, region.Item3, floorMaterial);
+                Undo.RegisterCreatedObjectUndo(floor, "Extend room floor");
+                var ceiling = Box("Ceiling " + region.Item1, ceilings, region.Item2 + Vector3.up * 3.35f,
+                    region.Item3 + new Vector3(0.28f,0,0.28f), wallMaterial);
+                Undo.RegisterCreatedObjectUndo(ceiling, "Extend room ceiling");
+            }
+            var lighting = level.Find("Lighting");
+            foreach (var item in lighting.GetComponentsInChildren<Transform>().Where(t =>
+                (t.name == "Ceiling Lamp" || t.name == "Warm Ceiling Light") &&
+                Mathf.Abs(t.localPosition.x + 10) < 0.1f && t.localPosition.z < 1).ToArray())
+            {
+                Undo.RecordObject(item,"Move room lighting");
+                var position = item.localPosition;
+                position.z = 1 + (position.z - 1) * 2;
+                item.localPosition = position;
+            }
+            var additionalLights = NewRoomGroup("Side Room Extra Lighting", lighting);
+            Lamp(additionalLights,new Vector3(-24,3.05f,3.5f));
+            Lamp(additionalLights,new Vector3(5,3.05f,-20));
+            Lamp(additionalLights,new Vector3(-3,3.05f,-7));
+            Lamp(additionalLights,new Vector3(-3,3.05f,-22));
+
+            var session = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<NetworkSession>()).Single();
+            var spawnPoints = session.transform.Find("Player Spawn Points");
+            foreach (Transform spawn in spawnPoints)
+            {
+                Undo.RecordObject(spawn,"Move entrance spawn");
+                spawn.position += Vector3.back * 15;
+            }
+            foreach (var preview in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<FirstPersonController>()))
+            {
+                Undo.RecordObject(preview.transform,"Move entrance preview");
+                preview.transform.position += Vector3.back * 15;
+            }
+            NewRoomGroup("Side Room Layout Revision 2",level);
+        }
+
+        private static Transform NewRoomGroup(string name, Transform parent)
+        {
+            var group = Group(name,parent);
+            Undo.RegisterCreatedObjectUndo(group.gameObject,"Revise side rooms");
+            return group;
+        }
+
         private static void WidenCellCorridorGeometry(Scene scene)
         {
             var level = scene.GetRootGameObjects().Single(r => r.name == "Prison Layout — Walls Only").transform;
@@ -328,9 +463,20 @@ namespace GlistPrison.Editor
 
         private static float ExpandCellCorridorZ(float z) => z <= 6 ? z : z >= 9 ? z + 6 : 6 + (z - 6) * 3;
 
-        private static void RefreshReflections(Scene scene)
+        public static void ValidateNetworkObjects(Scene scene)
         {
-            var probe = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<ReflectionProbe>()).Single();
+            // NGO exposes this editor routine internally. Calling it directly avoids
+            // SendMessage assertions for NetworkObjects that are inactive in edit mode.
+            var validate = typeof(NetworkObject).GetMethod("OnValidate",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (validate == null) throw new BuildFailedException("NGO editor validation method is unavailable.");
+            foreach (var obj in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<NetworkObject>(true)))
+                validate.Invoke(obj,null);
+        }
+
+        public static void RefreshReflections(Scene scene)
+        {
+            var probe = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<ReflectionProbe>()).Single(p=>p.name=="Concrete Floor Reflection Probe");
             Undo.RecordObject(probe, "Update layout reflections");
             var floors = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<MeshRenderer>())
                 .Where(r => r.name == "Floor" || r.name.StartsWith("Floor ")).ToArray();
@@ -375,14 +521,15 @@ namespace GlistPrison.Editor
             try
             {
                 var roots = scene.GetRootGameObjects();
-                if (roots.SelectMany(r => r.GetComponentsInChildren<PrisonDoor>(true)).Any() ||
-                    roots.SelectMany(r => r.GetComponentsInChildren<EmergencyDuck>(true)).Any() ||
+                if (roots.SelectMany(r => r.GetComponentsInChildren<EmergencyDuck>(true)).Any() ||
                     roots.SelectMany(r => r.GetComponentsInChildren<TextMesh>(true)).Any())
-                    throw new BuildFailedException("Bare layout contains props or signs.");
+                    throw new BuildFailedException("Layout contains legacy props or signs.");
                 var geometry = roots.Single(r => r.name == "Prison Layout — Walls Only");
                 var renderers = geometry.GetComponentsInChildren<MeshRenderer>();
-                if (renderers.Any(r => r.name.Contains("Bars") || r.name.Contains("Door")))
-                    throw new BuildFailedException("Bare layout contains doors or bars.");
+                var doors = roots.SelectMany(r => r.GetComponentsInChildren<PrisonDoor>(true)).ToArray();
+                if (doors.Length != 11 || doors.Any(d => d.name != "Washroom Door" && d.name != "Guard Room Door" && d.name != "Solitary Gate" &&
+                    d.name != "Checkpoint Gate 1" && d.name != "Checkpoint Gate 2" && !d.name.StartsWith("Cell Gate ")))
+                    throw new BuildFailedException("Expected six cell gates, guard door, solitary gate and two checkpoint gates.");
                 if (renderers.Count(r => r.name == "Bare Wall") < 40)
                     throw new BuildFailedException("Wall layout is incomplete.");
                 var manager = roots.SelectMany(r => r.GetComponentsInChildren<NetworkManager>()).Single();
@@ -390,7 +537,7 @@ namespace GlistPrison.Editor
                 var serialized = new SerializedObject(manager.GetComponent<NetworkSession>());
                 if (serialized.FindProperty("spawnPoints").arraySize != 5)
                     throw new BuildFailedException("Five corridor spawn points are required.");
-                Debug.Log("GLIST_BARE_LAYOUT_VALIDATED: no doors, bars, furniture or labels; five spawn points.");
+                Debug.Log("GLIST_BARE_LAYOUT_VALIDATED: cell facades, eleven authorized doors and five first-cell corridor spawn points.");
             }
             finally { if (opened) EditorSceneManager.CloseScene(scene, true); }
         }
